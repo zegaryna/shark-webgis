@@ -159,3 +159,22 @@ def update_shark_position(data: SharkLocation):
     cur.close()
     conn.close()
     return {"status": "ok", "inserted_id": new_id}
+
+@app.get("/api/sharks")
+def get_all_sharks():
+    conn = get_db_connection()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        cur.execute("""
+            SELECT
+                shark_name,
+                ST_Y(geom) AS lat,
+                ST_X(geom) AS lon
+            FROM shark_positions
+            WHERE geom IS NOT NULL;
+        """)
+        rows = cur.fetchall()
+        return {"count": len(rows), "sharks": rows}
+    finally:
+        cur.close()
+        conn.close()
