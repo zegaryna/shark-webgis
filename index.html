@@ -65,10 +65,10 @@
         <p id="user-mode-info" style="color: #2980b9; font-weight: 500;">Tryb: Monitoring całych USA (kliknij plażę na mapie, aby ustawić swoją pozycję)</p>
         <div id="alert-badge" class="badge">BRAK ZAGROŻENIA</div>
         <br>
-<button id="btn-all-sharks" onclick="toggleAllSharks()"
-  style="margin-top:8px; padding:6px 12px; border:none; border-radius:8px; background:#0284c7; color:white; font-weight:600; cursor:pointer;">
-  🦈 Pokaż wszystkie rekiny
-</button>
+        <button id="btn-all-sharks" onclick="toggleAllSharks()"
+          style="margin-top:8px; padding:6px 12px; border:none; border-radius:8px; background:#0284c7; color:white; font-weight:600; cursor:pointer;">
+          🦈 Pokaż wszystkie rekiny
+        </button>
     </div>
 
     <div id="hint-box">
@@ -113,7 +113,6 @@
             iconAnchor: [12, 12]
         });
 
-        let sharkMarkers = {};
         let userMarker = null;
         let userCoords = null; // {lat, lng}
         let zonesLayer = L.layerGroup().addTo(map);
@@ -128,7 +127,6 @@
                 .openPopup();
             document.getElementById('user-mode-info').innerText =
                 `Tryb: Personalizowany alert dla plażowicza (${e.latlng.lat.toFixed(3)}°N, ${Math.abs(e.latlng.lng).toFixed(3)}°W)`;
-            let sharkMarkers = {}; // Słownik przechowujący znaczniki wszystkich rekinów
         });
 
         // Dynamiczne ładowanie stref geofencingu z PostGIS dla widocznego fragmentu mapy (BBOX)
@@ -181,15 +179,6 @@
                 .then(res => res.json())
                 .then(data => {
                     const sharks = data.sharks || [];
-                    
-
-                    // Usuń nieaktywne znaczniki
-                    Object.keys(sharkMarkers).forEach(name => {
-                        if (!activeNames.has(name)) {
-                            map.removeLayer(sharkMarkers[name]);
-                            delete sharkMarkers[name];
-                        }
-                    });
 
                     const panel = document.getElementById('status-panel');
                     const title = document.getElementById('alert-title');
@@ -220,38 +209,56 @@
 
         setInterval(checkSharkStatus, 2000);
         checkSharkStatus();
-    let allSharksLayer = L.layerGroup().addTo(map);
-let showingAllSharks = false;
 
-async function toggleAllSharks() {
-    const btn = document.getElementById("btn-all-sharks");
+        // Warstwa wszystkich rekinów (niebieskie kropki sterowane przyciskiem)
+        let allSharksLayer = L.layerGroup().addTo(map);
+        let showingAllSharks = false;
 
-    if (showingAllSharks) {
-        allSharksLayer.clearLayers();
-        showingAllSharks = false;
-        btn.textContent = "🦈 Pokaż wszystkie rekiny";
-        return;
-    }
+        async function loadAllSharks() {
+            const btn = document.getElementById("btn-all-sharks");
+            try {
+                const res = await fetch(`${API_BASE}/api/sharks`);
+                const data = await res.json();
 
-    const res = await fetch("/api/sharks");
-    const data = await res.json();
+                allSharksLayer.clearLayers();
+                data.sharks.forEach(s => {
+                    L.circleMarker([s.lat, s.lon], {
+                        radius: 6,
+                        color: "#0ea5e9",
+                        fillColor: "#0284c7",
+                        fillOpacity: 0.85,
+                        weight: 1.5
+                    })
+                    .bindPopup(`<b>🦈 ${s.shark_name}</b><br>${s.lat.toFixed(4)}°N, ${s.lon.toFixed(4)}°`)
+                    .addTo(allSharksLayer);
+                });
 
-    allSharksLayer.clearLayers();
-    data.sharks.forEach(s => {
-        L.circleMarker([s.lat, s.lon], {
-            radius: 6,
-            color: "#0ea5e9",
-            fillColor: "#0284c7",
-            fillOpacity: 0.85,
-            weight: 1.5
-        })
-        .bindPopup(`<b>🦈 ${s.shark_name}</b><br>${s.lat.toFixed(4)}°N, ${s.lon.toFixed(4)}°`)
-        .addTo(allSharksLayer);
-    });
+                btn.textContent = `Ukryj rekiny (${data.count})`;
+            } catch (err) {
+                console.error("Błąd pobierania listy rekinów:", err);
+            }
+        }
 
-    showingAllSharks = true;
-    btn.textContent = `Ukryj rekiny (${data.count})`;
-}
+        async function toggleAllSharks() {
+            const btn = document.getElementById("btn-all-sharks");
+
+            if (showingAllSharks) {
+                allSharksLayer.clearLayers();
+                showingAllSharks = false;
+                btn.textContent = "🦈 Pokaż wszystkie rekiny";
+                return;
+            }
+
+            showingAllSharks = true;
+            await loadAllSharks();
+        }
+
+        // Automatyczne odświeżanie niebieskich kropek co 5 sekund, gdy warstwa jest włączona
+        setInterval(() => {
+            if (showingAllSharks) {
+                loadAllSharks();
+            }
+        }, 5000);
     </script>
 </body>
 </html>
