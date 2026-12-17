@@ -40,7 +40,7 @@ def get_geofence_zones(
     max_lat: Optional[float] = Query(None)
 ):
     conn = get_db_connection()
-    cur = conn.cursor()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
 
     if None not in (min_lon, min_lat, max_lon, max_lat):
         cur.execute("""
@@ -148,7 +148,7 @@ def get_all_sharks_status(
 @app.post("/api/update_position")
 def update_shark_position(data: SharkLocation):
     conn = get_db_connection()
-    cur = conn.cursor()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
     cur.execute("""
         INSERT INTO shark_positions (shark_name, geom)
         VALUES (%s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
