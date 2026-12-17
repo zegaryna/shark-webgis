@@ -166,14 +166,19 @@ def get_all_sharks():
     cur = conn.cursor(cursor_factory=RealDictCursor)
     try:
         cur.execute("""
-            SELECT
+            SELECT DISTINCT ON (shark_name)
                 shark_name,
                 ST_Y(geom) AS lat,
-                ST_X(geom) AS lon
+                ST_X(geom) AS lon,
+                updated_at
             FROM shark_positions
-            WHERE geom IS NOT NULL;
+            WHERE geom IS NOT NULL
+            ORDER BY shark_name, updated_at DESC, id DESC;
         """)
         rows = cur.fetchall()
+        for r in rows:
+            if r["updated_at"] is not None:
+                r["updated_at"] = r["updated_at"].isoformat()
         return {"count": len(rows), "sharks": rows}
     finally:
         cur.close()
