@@ -88,7 +88,7 @@ def get_all_sharks_status(
         SELECT DISTINCT ON (shark_name)
                id, shark_name, ST_X(geom) AS lon, ST_Y(geom) AS lat, updated_at, geom
         FROM shark_positions
-        WHERE updated_at >= NOW() - INTERVAL '10 minutes'
+        WHERE geom IS NOT NULL
         ORDER BY shark_name, id DESC;
     """)
     sharks = cur.fetchall()
@@ -104,7 +104,7 @@ def get_all_sharks_status(
             WITH latest_sharks AS (
                 SELECT DISTINCT ON (shark_name) shark_name, geom
                 FROM shark_positions
-                WHERE updated_at >= NOW() - INTERVAL '10 minutes'
+                WHERE geom IS NOT NULL
                 ORDER BY shark_name, id DESC
             )
             SELECT s.shark_name, z.beach_name, z.region, z.zone_type, z.radius_m
@@ -122,7 +122,7 @@ def get_all_sharks_status(
             WITH latest_sharks AS (
                 SELECT DISTINCT ON (shark_name) shark_name, geom
                 FROM shark_positions
-                WHERE updated_at >= NOW() - INTERVAL '10 minutes'
+                WHERE geom IS NOT NULL
                 ORDER BY shark_name, id DESC
             )
             SELECT s.shark_name, z.beach_name, z.region, z.zone_type, z.radius_m
