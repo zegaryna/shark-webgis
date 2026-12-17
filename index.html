@@ -181,19 +181,7 @@
                 .then(res => res.json())
                 .then(data => {
                     const sharks = data.sharks || [];
-                    const activeNames = new Set();
-
-                    sharks.forEach(s => {
-                        activeNames.add(s.shark_name);
-                        if (!sharkMarkers[s.shark_name]) {
-                            sharkMarkers[s.shark_name] = L.marker([s.lat, s.lon], {icon: sharkIcon})
-                                .addTo(map)
-                                .bindPopup(`<b>🦈 ${s.shark_name}</b><br>Współrzędne: ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`);
-                        } else {
-                            sharkMarkers[s.shark_name].setLatLng([s.lat, s.lon]);
-                            sharkMarkers[s.shark_name].setPopupContent(`<b>🦈 ${s.shark_name}</b><br>Współrzędne: ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`);
-                        }
-                    });
+                    
 
                     // Usuń nieaktywne znaczniki
                     Object.keys(sharkMarkers).forEach(name => {
