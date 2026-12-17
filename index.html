@@ -64,6 +64,11 @@
         <p id="shark-info">Oczekiwanie na sygnał telemetryczny...</p>
         <p id="user-mode-info" style="color: #2980b9; font-weight: 500;">Tryb: Monitoring całych USA (kliknij plażę na mapie, aby ustawić swoją pozycję)</p>
         <div id="alert-badge" class="badge">BRAK ZAGROŻENIA</div>
+        <br>
+<button id="btn-all-sharks" onclick="toggleAllSharks()"
+  style="margin-top:8px; padding:6px 12px; border:none; border-radius:8px; background:#0284c7; color:white; font-weight:600; cursor:pointer;">
+  🦈 Pokaż wszystkie rekiny
+</button>
     </div>
 
     <div id="hint-box">
@@ -74,7 +79,7 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        const API_BASE = "http://127.0.0.1:8000";
+        const API_BASE = "";
         // Granice obejmujące całe Stany Zjednoczone (w tym Alaskę i Hawaje)
         const usaBounds = L.latLngBounds(
             L.latLng(18.0, -180.0), // Południowy zachód (Hawaje)
