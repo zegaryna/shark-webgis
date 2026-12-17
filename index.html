@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGIS USA – System Wczesnego Ostrzegania (Geofencing)</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 100vh; width: 100%; }
+        #status-panel {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: white;
+            padding: 15px 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            min-width: 340px;
+            max-width: 90%;
+            text-align: center;
+            border-left: 8px solid #2ecc71;
+            transition: all 0.3s ease;
+        }
+        #status-panel.warning { border-left-color: #f39c12; background: #fef9e7; }
+        #status-panel.danger { border-left-color: #e74c3c; background: #fdedec; animation: pulse 1.5s infinite; }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(231, 76, 60, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+        }
+        h2 { margin: 0 0 5px 0; font-size: 18px; color: #2c3e50; }
+        p { margin: 4px 0; font-size: 13px; color: #555; }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            color: white;
+            background: #2ecc71;
+            margin-top: 5px;
+            font-size: 12px;
+        }
+        .warning .badge { background: #f39c12; }
+        .danger .badge { background: #e74c3c; }
+        #hint-box {
+            position: absolute;
+            bottom: 20px;
+            left: 15px;
+            z-index: 1000;
+            background: rgba(255,255,255,0.92);
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="status-panel">
+        <h2 id="alert-title">Status: Bezpiecznie</h2>
+        <p id="shark-info">Oczekiwanie na sygnał telemetryczny...</p>
+        <p id="user-mode-info" style="color: #2980b9; font-weight: 500;">Tryb: Monitoring całych USA (kliknij plażę na mapie, aby ustawić swoją pozycję)</p>
+        <div id="alert-badge" class="badge">BRAK ZAGROŻENIA</div>
+    </div>
+
+    <div id="hint-box">
+        <b>Wskazówka:</b> Przybliż mapę (zoom &ge; 9), aby wyświetlić 20 534 strefy geofencingu USA.<br>
+        Kliknij dowolne miejsce na wybrzeżu, aby ustawić pozycję plażowicza 🏖️.
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+        // Granice obejmujące całe Stany Zjednoczone (w tym Alaskę i Hawaje)
+        const usaBounds = L.latLngBounds(
+            L.latLng(18.0, -180.0), // Południowy zachód (Hawaje)
+            L.latLng(72.0, -65.0)   // Północny wschód (Maine / Alaska)
+        );
+
+        // Widok startowy na całe Stany Zjednoczone z blokadą wyjechania poza USA
+        const map = L.map('map', {
+            center: [38.5, -96.0],
+            zoom: 4,
+            minZoom: 4,
+            maxBounds: usaBounds,
+            maxBoundsViscosity: 1.0
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        const sharkIcon = L.divIcon({
+            html: '<div style="font-size: 28px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));">🦈</div>',
+            className: 'custom-shark-icon',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+
+        const userIcon = L.divIcon({
+            html: '<div style="font-size: 24px;">🏖️</div>',
+            className: 'custom-user-icon',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+        });
+
+        let sharkMarkers = {};
+        let userMarker = null;
+        let userCoords = null; // {lat, lng}
+        let zonesLayer = L.layerGroup().addTo(map);
+
+        // Kliknięcie na mapie ustawia lokalizację plażowicza
+        map.on('click', function(e) {
+            userCoords = e.latlng;
+            if (userMarker) map.removeLayer(userMarker);
+            userMarker = L.marker(e.latlng, {icon: userIcon})
+                .addTo(map)
+                .bindPopup(`<b>Twoja lokalizacja plażowicza</b><br>${e.latlng.lat.toFixed(4)}°N, ${Math.abs(e.latlng.lng).toFixed(4)}°W`)
+                .openPopup();
+            document.getElementById('user-mode-info').innerText =
+                `Tryb: Personalizowany alert dla plażowicza (${e.latlng.lat.toFixed(3)}°N, ${Math.abs(e.latlng.lng).toFixed(3)}°W)`;
+            let sharkMarkers = {}; // Słownik przechowujący znaczniki wszystkich rekinów
+        });
+
+        // Dynamiczne ładowanie stref geofencingu z PostGIS dla widocznego fragmentu mapy (BBOX)
+        function loadVisibleZones() {
+            if (map.getZoom() < 9) {
+                zonesLayer.clearLayers();
+                return;
+            }
+            const bounds = map.getBounds();
+            const url = `${API_BASE}/api/zones?min_lon=${bounds.getWest()}&min_lat=${bounds.getSouth()}&max_lon=${bounds.getEast()}&max_lat=${bounds.getNorth()}`;
+
+            fetch(url)
+                .then(res => res.json())
+                .then(geojson => {
+                    zonesLayer.clearLayers();
+                    L.geoJSON(geojson, {
+                        style: function(feature) {
+                            if (feature.properties.zone_type === 'danger_500m') {
+                                return { color: '#e74c3c', weight: 2, fillOpacity: 0.25 };
+                            } else {
+                                return { color: '#f39c12', weight: 1, fillOpacity: 0.12 };
+                            }
+                        },
+                        onEachFeature: function(feature, layer) {
+                            // 1. Lekki dymek przy najechaniu kursorem (bez konieczności klikania)
+                            layer.bindTooltip(
+                                `<b>${feature.properties.beach_name}</b><br>Region: ${feature.properties.region}<br>Strefa: ${feature.properties.radius_m} m`,
+                                { sticky: true }
+                            );
+                            // 2. Przekazanie kliknięcia do mapy, aby ustawić znacznik plażowicza 🏖️
+                            layer.on('click', function(e) {
+                                map.fire('click', { latlng: e.latlng });
+                            });
+                        }
+                    }).addTo(zonesLayer);
+                });
+        }
+
+        map.on('moveend', loadVisibleZones);
+        loadVisibleZones();
+
+        // Cykliczne sprawdzanie pozycji rekina i statusu alertów
+        function checkSharkStatus() {
+            let statusUrl = `${API_BASE}/api/status`;
+            if (userCoords) {
+                statusUrl += `?user_lon=${userCoords.lng}&user_lat=${userCoords.lat}`;
+            }
+
+            fetch(statusUrl)
+                .then(res => res.json())
+                .then(data => {
+                    const sharks = data.sharks || [];
+                    const activeNames = new Set();
+
+                    sharks.forEach(s => {
+                        activeNames.add(s.shark_name);
+                        if (!sharkMarkers[s.shark_name]) {
+                            sharkMarkers[s.shark_name] = L.marker([s.lat, s.lon], {icon: sharkIcon})
+                                .addTo(map)
+                                .bindPopup(`<b>🦈 ${s.shark_name}</b><br>Współrzędne: ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`);
+                        } else {
+                            sharkMarkers[s.shark_name].setLatLng([s.lat, s.lon]);
+                            sharkMarkers[s.shark_name].setPopupContent(`<b>🦈 ${s.shark_name}</b><br>Współrzędne: ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`);
+                        }
+                    });
+
+                    // Usuń nieaktywne znaczniki
+                    Object.keys(sharkMarkers).forEach(name => {
+                        if (!activeNames.has(name)) {
+                            map.removeLayer(sharkMarkers[name]);
+                            delete sharkMarkers[name];
+                        }
+                    });
+
+                    const panel = document.getElementById('status-panel');
+                    const title = document.getElementById('alert-title');
+                    const info = document.getElementById('shark-info');
+                    const badge = document.getElementById('alert-badge');
+
+                    info.innerText = `Aktywne obiekty telemetryczne OCEARCH w USA: ${sharks.length} rekinów`;
+
+                    if (data.alert_active && data.alerts.length > 0) {
+                        const topAlert = data.alerts[0];
+                        if (topAlert.zone_type === 'danger_500m') {
+                            panel.className = 'danger';
+                            title.innerText = `🚨 ALARM: ${topAlert.shark_name} przy ${topAlert.beach_name}!`;
+                            badge.innerText = `STREFA KRYTYCZNA (< 500 m) – OPUŚĆ WODĘ!`;
+                        } else {
+                            panel.className = 'warning';
+                            title.innerText = `⚠️ OSTRZEŻENIE: ${topAlert.shark_name} w pobliżu ${topAlert.beach_name}`;
+                            badge.innerText = `STREFA OSTRZEGAWCZA (< 2 km)`;
+                        }
+                    } else {
+                        panel.className = '';
+                        title.innerText = 'Status: Bezpiecznie';
+                        badge.innerText = data.user_filtered ? 'BRAK ZAGROŻENIA W TWOJEJ OKOLICY' : 'BRAK ZAGROŻENIA W STREFACH USA';
+                    }
+                })
+                .catch(err => console.error("Błąd pobierania statusu:", err));
+        }
+
+        setInterval(checkSharkStatus, 2000);
+        checkSharkStatus();
+    </script>
+</body>
+</html>
