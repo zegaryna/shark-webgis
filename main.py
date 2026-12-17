@@ -81,7 +81,8 @@ def get_all_sharks_status(
     user_lat: Optional[float] = Query(None)
 ):
     conn = get_db_connection()
-    cur = conn.cursor()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+```[cite: 10, 11]
 
     # Pobieramy ostatnią znaną pozycję każdego unikalnego rekina (z ostatnich 10 minut symulacji)
     cur.execute("""
