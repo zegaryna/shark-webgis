@@ -232,6 +232,38 @@
 
         setInterval(checkSharkStatus, 2000);
         checkSharkStatus();
+    let allSharksLayer = L.layerGroup().addTo(map);
+let showingAllSharks = false;
+
+async function toggleAllSharks() {
+    const btn = document.getElementById("btn-all-sharks");
+
+    if (showingAllSharks) {
+        allSharksLayer.clearLayers();
+        showingAllSharks = false;
+        btn.textContent = "🦈 Pokaż wszystkie rekiny";
+        return;
+    }
+
+    const res = await fetch("/api/sharks");
+    const data = await res.json();
+
+    allSharksLayer.clearLayers();
+    data.sharks.forEach(s => {
+        L.circleMarker([s.lat, s.lon], {
+            radius: 6,
+            color: "#0ea5e9",
+            fillColor: "#0284c7",
+            fillOpacity: 0.85,
+            weight: 1.5
+        })
+        .bindPopup(`<b>🦈 ${s.shark_name}</b><br>${s.lat.toFixed(4)}°N, ${s.lon.toFixed(4)}°`)
+        .addTo(allSharksLayer);
+    });
+
+    showingAllSharks = true;
+    btn.textContent = `Ukryj rekiny (${data.count})`;
+}
     </script>
 </body>
 </html>
